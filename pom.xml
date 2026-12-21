@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>io.github.eda</groupId>
+    <artifactId>doors-demo</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+    <name>doors-demo</name>
+    <description>IBM Rational DOORS Classic 9.6 Integration Demo (DXL / OSLC / PoC)</description>
+
+    <properties>
+        <java.version>17</java.version>
+        <ttl.version>2.14.4</ttl.version>
+        <spring-boot.version>3.3.0</spring-boot.version>
+        <mybatis.plus.version>3.5.8</mybatis.plus.version>
+        <mybatis-spring.version>3.0.3</mybatis-spring.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <!--Mybatis-->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus</artifactId>
+            <version>${mybatis.plus.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-boot-starter</artifactId>
+            <version>${mybatis.plus.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.mybatis</groupId>
+                    <artifactId>mybatis-spring</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-extension</artifactId>
+            <version>${mybatis.plus.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mybatis</groupId>
+            <artifactId>mybatis-spring</artifactId>
+            <version>${mybatis-spring.version}</version>
+        </dependency>
+        <!-- 用于解决多线程环境下保持状态信息一致性-->
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>transmittable-thread-local</artifactId>
+            <version>${ttl.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.2.224</version>
+            <!--
+              runtime 而非 test：现场验证（PoC）部署的机器上不一定装了 PostgreSQL，
+              而这份服务要先能跑起来才能证明“数据拿得到”。H2 文件模式（PostgreSQL 兼容）
+              执行的是同一份 db/schema.sql，测试已双向验证 H2 与真实 PG 行为一致。
+
+              生产仍以 PostgreSQL 为准（application.yml 默认值即 PG）；
+              改用 H2 只需覆盖 spring.datasource.url/driver-class-name（见 deploy/ 说明）。
+            -->
+            <scope>runtime</scope>
+        </dependency>
+    </dependencies>
+
+
+
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.11.0</version>
+                <configuration>
+                    <release>17</release>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <!-- JUnit 5 需 surefire 3.x（Maven 默认绑定的 2.12.4 不识别 JUnit Platform，会 Tests run: 0） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <version>${spring-boot.version}</version>
+                <configuration>
+                    <mainClass>com.eda.EdaApplication</mainClass>
+                </configuration>
+                <executions>
+                    <!-- 打可执行 fat jar：target/eda-<version>.jar（拷到 DOORS 机器上 java -jar 直接跑） -->
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--
+              现场验证部署包：mvn package 时自动在 target/ 下打出
+                target/eda-poc.zip
+              内容 = 可执行 jar + 配置模板 + 启动脚本（见 src/assembly/poc.xml）。
+
+              为什么必须【声明在 spring-boot-maven-plugin 之后】：两者都绑定 package 阶段，
+              Maven 按声明顺序执行 —— 必须先由 repackage 把 fat jar 原地替换掉，
+              打包出来的包里才是可执行的 jar，而不是只含 class 的瘦 jar。
+
+              attach=false：这个包含配置模板（占位凭据），不作为发布件推到 Nexus。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>3.7.1</version>
+                <configuration>
+                    <descriptors>
+                        <descriptor>src/assembly/poc.xml</descriptor>
+                    </descriptors>
+                    <finalName>eda-poc</finalName>
+                    <appendAssemblyId>false</appendAssemblyId>
+                    <includeBaseDirectory>true</includeBaseDirectory>
+                    <attach>false</attach>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>poc-package</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

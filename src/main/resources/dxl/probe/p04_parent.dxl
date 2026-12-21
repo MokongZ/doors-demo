@@ -1,0 +1,25 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p04_parent.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Object o
+for o in entire(m) do {
+    out << "obj" "\t" identifier o "\t" "level=" level(o) "\t"
+    if (level(o) > 1) {
+        Object p = parent(o)
+        out << "parent=" identifier(p)
+    }
+    else {
+        out << "parent=TOP"
+    }
+    out << "\n"
+}
+close(out)
+print "p04_parent done\n"

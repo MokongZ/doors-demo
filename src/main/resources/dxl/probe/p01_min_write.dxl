@@ -1,0 +1,8 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p01_min_write.txt")
+if (null out) {
+    halt
+}
+out << "p01-ok" "\n"
+close(out)
+print "p01 done\n"

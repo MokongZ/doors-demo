@@ -1,0 +1,22 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p06_attrvalue_dynamic.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+string ak
+Object o
+for o in entire(m) do {
+    for ak in o do {
+        string av = o.ak
+        out << "V" "\t" ak "\t" av "\n"
+    }
+    break
+}
+close(out)
+print "p06_attrvalue_dynamic done\n"

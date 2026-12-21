@@ -1,0 +1,23 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p09_inlinks.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Object o
+int n = 0
+for o in entire(m) do {
+    Link l
+    for l in o <- "*" do {
+        n++
+        out << "IN" "\t" identifier o "\t" sourceAbsNo(l) "\n"
+    }
+}
+out << "inCount=" n "\n"
+close(out)
+print "p09_inlinks done\n"

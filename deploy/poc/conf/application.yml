@@ -1,0 +1,86 @@
+# ============================================================================
+#  eda  PoC 配置（服务侧）
+#  ---------------------------------------------------------------------------
+#  【配置分工】每个值只有一个归属地，不在两处重复：
+#
+#    这个文件（application.yml）             conf\doors-env.bat
+#    ─────────────────────────────           ──────────────────────────────
+#    服务端口 server.port                    doors.exe 路径
+#    PostgreSQL 连接                          DOORS 账号 / 密码
+#    DXL 脚本目录                            服务在哪台机器（跨机部署时）
+#    各类开关（调度 / 调试端点）
+#
+#  为什么 DOORS 账号不在这里：整库导出是由 windows\2-export.bat 调本机
+#  doors.exe 完成的，那个账号只在 cmd 侧用得到；服务的 Java 连接器在 PoC 里
+#  是关闭的（见下面 eda.doors.enabled），它读不到也用不上。两边都写一份只会
+#  导致"改了这边没改那边"。
+#
+#  【怎么生效】启动脚本会自动带上本文件，覆盖 jar 内置默认值：
+#      windows\1-start.bat : java -jar app\eda.jar
+#                              --spring.config.additional-location=file:./conf/application.yml
+#      linux\start.sh      : 同上（路径为绝对路径）
+#  导出/报表脚本也会从本文件读端口，所以改端口只需改这一处。
+#
+#  【编码】本文件是 UTF-8，用任何编辑器改都不会坏。
+#          DXL 脚本是 GBK，但它们已打进 jar 并由程序渲染，你不需要碰。
+# ============================================================================
+
+# ---- 服务端口（唯一归属；导出/报表脚本会读这里，不用同步改别处）----
+server:
+  port: 8090
+
+spring:
+  datasource:
+    # 【默认】PostgreSQL。四项都必须按现场实际情况填写。
+    # 库需要【已存在】（表结构会自动建：启动时执行 jar 内 db/schema.sql，幂等）。
+    #   建库示例：CREATE DATABASE eda;
+    # 服务不会建库，只会建表。
+    url: jdbc:postgresql://127.0.0.1:5432/eda
+    driver-class-name: org.postgresql.Driver
+    username: postgres
+    password: CHANGE_ME
+
+    # 【备选】现场确实没有 PostgreSQL 时，可临时改用内嵌 H2 文件库（零安装）：
+    # 注释掉上面 4 行，改用下面 4 行；数据落在 ./work/db/ 下，删掉该目录即重置。
+    #   url: jdbc:h2:file:./work/db/doors;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    #   driver-class-name: org.h2.Driver
+    #   username: sa
+    #   password: ""
+
+eda:
+  # ---- DXL 脚本目录：脚本已打进 jar，启动时提取+渲染到这里 ----
+  #  为什么"提取出来"而不是直接用 jar 里的：doors.exe 只能执行磁盘文件，
+  #  而 DXL 没有字符串函数，输出目录在脚本里只能写成字面量、必须渲染成本机路径。
+  #  不用改它；windows\2-export.bat 会从这个目录跑脚本。
+  #
+  #  注意：若该目录不可写（Linux 上非 root 安装常见），服务仍会正常启动，
+  #  只是启动日志里有一条 WARN 说脚本提取失败 —— 那种情况下 Windows 侧的
+  #  整库导出会找不到脚本。不影响服务的摄入/查询功能。
+  dxl:
+    dir: ./work/dxl
+
+  doors:
+    # 【保持 false】Java 侧 DXL/OSLC 连接器。
+    # 整库导出由 windows\2-export.bat 用本机脚本完成，不走 POST /api/extractions
+    # —— 那个接口一次只能导一个模块。
+    #
+    # 仅当你想用服务接口做【单模块】提取时，才改成 true，并在此处补上：
+    #     access-mode: DXL
+    #     doors-exe: C:/Program Files/IBM/Rational/DOORS/9.6/bin/doors.exe
+    #     user: <DOORS 账号>
+    #     password: <密码>
+    # （走 OSLC 则再补 eda.doors.oslc.base-url，见 jar 内 application.yml 的默认项）
+    enabled: false
+
+  # ---- 不要定时任务：本次只做一次性验证 ----
+  schedule:
+    enabled: false
+
+  # ---- 调试/过渡期端点（/dxl/** 供跨机下发脚本；同机部署用不到）----
+  #  部署到正式环境前应改为 false。
+  debug-endpoints:
+    enabled: true
+
+  drop:
+    # 投递 zip 后自动发起入库解析：保持 true（windows\2-export.bat 依赖它）
+    auto-extract: true

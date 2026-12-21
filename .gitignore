@@ -1,0 +1,13 @@
+/target/
+/data/
+/work/
+/snapshots/
+/drop/
+*.log
+.DS_Store
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/

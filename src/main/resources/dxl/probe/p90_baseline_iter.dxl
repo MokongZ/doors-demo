@@ -1,0 +1,19 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p90_baseline_iter.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Baseline b
+int n = 0
+for b in m do {
+    n++
+}
+out << "baselineIterCount=" n "\n"
+close(out)
+print "p90_baseline_iter done\n"

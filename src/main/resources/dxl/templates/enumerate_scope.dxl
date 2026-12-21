@@ -1,0 +1,93 @@
+// ============================================================================
+// enumerate_scope.dxl (v1) - 全库模块枚举（database -> 项目 -> 文件夹递归 -> 模块）
+// ----------------------------------------------------------------------------
+// 目的：把模块导全，避免漏数据。产出“整库 / 项目 / 模块”的完整清单。
+//       list_modules.dxl 只看项目下一层，放在文件夹里的模块会漏掉。
+// 产物：__OUTPUT_DIR__/scope_list.txt
+//   每行  <TYPE> <TAB> <完整路径> <TAB> <对象数>
+//   TYPE: PROJECT / MODULE(Formal且可读) / NONFORMAL(非正式模块等) / FOLDER / OTHER / UNREADABLE
+// 注意：
+//   1) 枚举模块用 “for modName in p”（字符串遍历），已实测能拿到项目下的正确清单；
+//      “for it in p”（Item 遍历）会跨项目串结果，不能用来探测 Folder。
+//   2) 每个语句必须单独占一行；DXL 不允许多语句，一旦语法错整份脚本失效（且无提示）。
+//   3) 只使用 9.6 真机验证过的语法（自定义函数 + 递归已实测可用）。
+// ============================================================================
+
+pragma runLim, 0
+
+string outDir = "__OUTPUT_DIR__"
+
+Stream out = write(outDir "/scope_list.txt")
+if (null out) {
+    print "ERROR: cannot write scope_list.txt\n"
+    halt
+}
+
+// 只认 Formal（正式模块）才作为数据来源。
+// 关键教训（真机实测）：链接模块（type=Link，如 /项目x/DOORS Links）也能被 read()，
+// 但它里面的“对象”没有 Absolute Number / level / isDeleted 这些列，
+// 一旦对它遍历或导出就会抛 DXL 运行期错误 -> 整份脚本中断 -> metadata.json 不生成。
+// 因此先按 type(m) 分流，非 Formal 一律走 NONFORMAL 分支，不参与导出。
+void countAndEmit(string kind, string path)
+{
+    Module m = read(path, false, false)
+    if (null m) {
+        out << "UNREADABLE" "\t" path "\t" "" "\n"
+    } else {
+        string mt = type(m)
+        if (mt == "Formal") {
+            Object o
+            int oc = 0
+            for o in entire(m) do {
+                oc++
+            }
+            out << "MODULE" "\t" path "\t" oc "\n"
+        } else {
+            out << "NONFORMAL" "\t" path "\t" mt "\n"
+        }
+    }
+}
+
+void walkFolder(string path)
+{
+    Item it
+    for it in folder(path) do {
+        string t = type(it)
+        string fp = fullName(it)
+        if (t == "Folder") {
+            out << "FOLDER" "\t" fp "\t" "" "\n"
+            walkFolder(fp)
+        } else {
+            if (t == "Formal") {
+                countAndEmit("MODULE", fp)
+            } else {
+                out << "OTHER" "\t" fp "\t" t "\n"
+            }
+        }
+    }
+}
+
+out << "#database" "\t" getDatabaseName() "\n"
+
+Project p
+for p in database do {
+    string pp = fullName(p)
+    out << "PROJECT" "\t" pp "\t" "" "\n"
+
+    string modName
+    for modName in p do {
+        countAndEmit("MODULE", pp "/" modName)
+    }
+
+    Item it
+    for it in p do {
+        if (type(it) == "Folder") {
+            string fp = fullName(it)
+            out << "FOLDER" "\t" fp "\t" "" "\n"
+            walkFolder(fp)
+        }
+    }
+}
+
+close(out)
+print "enumerate_scope done\n"

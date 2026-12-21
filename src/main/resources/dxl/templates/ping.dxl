@@ -1,0 +1,19 @@
+// ============================================================================
+// ping.dxl —— 最小验证：确认 doors.exe -b 能执行 DXL 并写文件
+// ----------------------------------------------------------------------------
+// 用法："<DOORS安装路径>/bin/doors.exe" -u <用户> -P <密码> -b <本包dxl目录>/ping.dxl
+// 产物：__OUTPUT_DIR__/ping.txt，内容含 “OK: ping written”
+// 依据：DXL Reference 9.6 的 getDatabaseName()（6240）；注意 fullName() 不作用于 database。
+// ============================================================================
+
+pragma runLim, 0
+
+Stream s = write("__OUTPUT_DIR__/ping.txt")
+if (null s) {
+    print "ERROR: cannot write ping.txt\n"
+    halt
+}
+s << "hello from dxl\n"
+s << "database=" getDatabaseName() "\n"
+close(s)
+print "OK: ping written\n"

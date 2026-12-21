@@ -1,0 +1,17 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p92_baseline_dotname.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Baseline b
+for b in m do {
+    out << "B" "\t" b.name "\n"
+}
+close(out)
+print "p92_baseline_dotname done\n"

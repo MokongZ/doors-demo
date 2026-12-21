@@ -1,0 +1,26 @@
+# Git hooks 和 shell 脚本必须使用 LF 换行符，否则在 bash 中无法正常工作
+.githooks/** text eol=lf
+*.sh text eol=lf
+
+# Windows 侧资产：由 cmd.exe / PowerShell / DOORS 直接执行的脚本必须保持 CRLF。
+# 为什么必须显式声明：core.autocrlf=input 只做「提交时 CRLF→LF」归一化，检出时不还原；
+# 若仓库内按 LF 存储，克隆到 Windows 会得到 LF 文件 —— .bat 用 LF 会让 cmd 误解析
+# （标签/goto/for 尤其明显），.dxl 用 LF 在 DOORS 9.6 上有风险。
+# eol=crlf 保证任何平台检出都还原成 CRLF（GBK 编码不受影响：多字节序列不含 0x0A/0x0D）。
+# .bat/.ps1 另有编码约束（ASCII / UTF-8 BOM），见 README.md「Windows 侧编码」。
+#
+# 注意：DXL 脚本已随 jar 发布，源码位置从 dxl/ 移到 src/main/resources/dxl/ ——
+# 规则必须跟着走，否则克隆到 Windows 会得到 LF 的 .bat/.dxl。
+src/main/resources/dxl/** text eol=crlf
+# 历史路径（已不存在），保留以防将来重新引入 dxl/ 目录
+dxl/** text eol=crlf
+
+# 部署包里的 Windows 侧资产（.bat/.ps1/README.txt/conf）同样要求 CRLF
+deploy/** text eol=crlf
+# 但 shell 脚本必须 LF（上面那条 deploy 规则会覆盖它，所以这条必须放在后面：后匹配优先）
+deploy/**/*.sh text eol=lf
+
+# 真机产物测试夹具：DOORS 9.6 实机导出后原样检入（GBK + CRLF），
+# 保持 CRLF 才能与真机产物形状一致；GBK 多字节序列不含 0x0A/0x0D，不受行尾归一化影响。
+src/test/resources/fixtures/doors/** text eol=crlf
+samples/snapshot_synthetic/part_0.txt text eol=crlf

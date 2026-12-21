@@ -1,0 +1,123 @@
+# doors-demo 服务配置
+server:
+  port: ${EDA_PORT:8090}
+
+spring:
+  application:
+    name: doors-demo
+  datasource:
+    # 默认使用内嵌 H2（PostgreSQL 兼容模式），开箱即跑；生产可覆盖为 PostgreSQL：
+    #   EDA_DB_URL=jdbc:postgresql://127.0.0.1:5432/doors_demo
+    #   EDA_DB_DRIVER=org.postgresql.Driver
+    #   EDA_DB_USER=postgres  EDA_DB_PASSWORD=<password>
+    url: ${EDA_DB_URL:jdbc:h2:file:./data/doors-demo;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${EDA_DB_USER:sa}
+    password: ${EDA_DB_PASSWORD:}
+    driver-class-name: ${EDA_DB_DRIVER:org.h2.Driver}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+      continue-on-error: false
+  jackson:
+    default-property-inclusion: non_null
+
+# MyBatis-Plus（驼峰 ↔ 下划线映射默认开启；实体/mapper 见 persistence/entity + persistence/mapper）
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+eda:
+  # DXL 脚本目录：模板打进 jar（classpath:dxl/**），启动时提取+渲染到这里。
+  # 之所以要落盘：doors.exe 只能执行磁盘文件，且 DXL 无字符串函数（输出目录只能写死，必须渲染）。
+  # 该目录同时是 DXL 的产物输出目录（part_*.txt / metadata.json / scope_list.txt）。
+  dxl:
+    dir: ${EDA_DXL_DIR:${user.dir}/work/dxl}
+  # 调试/过渡期端点开关（正式部署前应关闭或删除标注 @DebugOnly 的类）
+  # 其中 /api/agent/** 允许在 DOORS 机器上执行任意命令，属于联调期特有敞口
+  debug-endpoints:
+    enabled: ${EDA_DEBUG_ENDPOINTS:true}
+  # 定时采集调度：默认【关】—— 不显式打开就不去动 DOORS 侧
+  # 与手动触发走同一段逻辑（POST /api/acquisitions），参数缺省时取这里的配置
+  schedule:
+    enabled: ${EDA_SCHEDULE_ENABLED:false}
+    # 固定间隔（从上一轮结束算起）：一轮采集要等对端把 zip 推回来才算走完，
+    # 用「固定间隔 + 忙则跳过」而非 cron，天然不会堆叠
+    fixed-delay: ${EDA_SCHEDULE_FIXED_DELAY:30m}
+    initial-delay: ${EDA_SCHEDULE_INITIAL_DELAY:1m}
+    # AGENT = 推任务给 DOORS 机器（当前双机形态）；LOCAL = 本机 DXL 直连（目标形态）
+    mode: ${EDA_SCHEDULE_MODE:AGENT}
+    scope: ${EDA_SCHEDULE_SCOPE:DATABASE}
+    # 跨机形态下要推给 DOORS 机器的任务脚本
+    task-file: ${EDA_SCHEDULE_TASK_FILE:${user.dir}/work/dxl/task_export_database.txt}
+    # 本服务对 DOORS 机器可达的地址（替换任务脚本里的 __EDA_BASE_URL__；换 IP 只改这一处）
+    base-url: ${EDA_PUBLIC_BASE_URL:http://127.0.0.1:8090}
+  # 投递通道（跨机 DXL 拓扑：DOORS 机器 zip 上传 → 服务自动提取，见 POST /api/drop）
+  drop:
+    # 上传快照后是否自动发起提取：默认开（这条通道就是为了无人值守）
+    auto-extract: ${EDA_DROP_AUTO_EXTRACT:true}
+    # 必须与 LocalDropConnector 注册的数据源实例一致
+    data-source-id: ${EDA_DROP_DS_ID:doors-dxl-drop}
+  doors:
+    # 数据源实例标识（注册到连接器注册表）
+    dataSourceId: ${DOORS_DS_ID:doors-plant-a}
+    # 访问模式：OSLC（默认，跨机 HTTP，无需与 DOORS 同机）/ DXL（同机批处理兜底）
+    accessMode: ${DOORS_ACCESS_MODE:OSLC}
+    # DOORS 9.6 安装环境（现场配置；本机无 DOORS 时引擎用 fake/fixture 验证）
+    enabled: ${DOORS_ENABLED:false}
+    # 账号：DXL 为批处理账号；OSLC 为 HTTP Basic 账号（需对目标库/模块有读权限）
+    user: ${DOORS_USER:serviceAccount}
+    password: ${DOORS_PASSWORD:}
+    # ---- 仅 DXL 模式使用 ----
+    doorsExe: ${DOORS_EXE:C:/Program Files/IBM/Rational/DOORS/9.6/bin/doors.exe}
+    # 单模块导出模板（产物为 TSV：part_*.txt 按 #section 分区 + metadata.json 完成信号）
+    # 整库导出走 work/dxl/export_scope.dxl + work/dxl/gen_export_scope.ps1（生成期注入模块调用）
+    # 注：9.6 无法把属性值赋给变量，JSON 方案不可行，故用 TSV 而非 JSON
+    exportScript: ${EXPORT_SCRIPT:${user.dir}/work/dxl/export_snapshot.dxl}
+    # 批次工作目录（DOORS / OSLC 产物落盘处）
+    workDir: ${EDA_WORK_DIR:${user.dir}/work}
+    chunkSize: ${DXL_CHUNK_SIZE:5000}
+    # 抽取超时（分钟）
+    timeoutMinutes: ${DXL_TIMEOUT_MINUTES:60}
+    # ---- 仅 OSLC 模式使用（eda.doors.accessMode=OSLC）----
+    oslc:
+      # DWA 的 OSLC 服务根，例：http://doors-host:8080/dwa/rm（其余端点由 rootservices 自动发现）
+      baseUrl: ${DOORS_OSLC_BASE_URL:}
+      # rootservices 相对路径
+      rootservicesPath: ${DOORS_OSLC_ROOTSERVICES:rootservices}
+      # 多库/多项目时按 URI 或标题包含选定 ServiceProvider（空 = 第一个）
+      serviceProviderFilter: ${DOORS_OSLC_SP_FILTER:}
+      # 目标 Module 资源 URI（空 = 用发现到的 queryBase 全量查询）
+      moduleUri: ${DOORS_OSLC_MODULE_URI:}
+      # 附加 oslc.where 查询条件（现场按 probe 结果校准）
+      where: ${DOORS_OSLC_WHERE:}
+      select: ${DOORS_OSLC_SELECT:*}
+      pageSize: ${DOORS_OSLC_PAGE_SIZE:200}
+      connectTimeoutSeconds: ${DOORS_OSLC_CONNECT_TIMEOUT:10}
+      requestTimeoutSeconds: ${DOORS_OSLC_REQUEST_TIMEOUT:120}
+      # 代理策略：NONE（默认直连，避开本机系统代理）/ SYSTEM / host:port
+      proxy: ${DOORS_OSLC_PROXY:NONE}
+      # 忽略自签证书（仅内网调试）
+      insecureTls: ${DOORS_OSLC_INSECURE_TLS:false}
+      # 属性名映射（先用 /api/doors/oslc/probe 看清真实属性名再调）
+      identifierProperty: ${DOORS_OSLC_ID_PROP:identifier}
+      titleProperty: ${DOORS_OSLC_TITLE_PROP:title}
+      textProperty: ${DOORS_OSLC_TEXT_PROP:description}
+      parentProperty: ${DOORS_OSLC_PARENT_PROP:parent}
+      levelProperty: ${DOORS_OSLC_LEVEL_PROP:level}
+      # 仅把 URI 含该片段的引用当作业务链接（空 = 全部引用
+      linkUriFilter: ${DOORS_OSLC_LINK_FILTER:}
+  snapshot:
+    # Snapshot 存储根目录（不可变快照事实）
+    storeDir: ${EDA_SNAPSHOT_DIR:${user.dir}/snapshots}
+    # 成功快照保留天数（失败快照永久保留至人工确认）
+    retentionDays: ${EDA_RETENTION_DAYS:7}
+    # 投递目录：跨机 DXL 拓扑下，DOORS 机器导出后用 POST /api/drop 上传到这里；
+    # dataSourceId=doors-dxl-drop 的提取会从这里取快照导入
+    dropDir: ${EDA_DROP_DIR:${user.dir}/drop}
+
+logging:
+  level:
+    com.eda: info

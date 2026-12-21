@@ -1,0 +1,17 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p91_baseline_meta.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Baseline b
+for b in m do {
+    out << "B" "\t" major(b) "\t" minor(b) "\t" suffix(b) "\t" user(b) "\t" dateOf(b) "\t" annotation(b) "\n"
+}
+close(out)
+print "p91_baseline_meta done\n"

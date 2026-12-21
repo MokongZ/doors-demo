@@ -1,0 +1,148 @@
+// ============================================================================
+// export_snapshot.dxl  (v7) —— 单模块契约：metadata.json + part_0.txt
+// ----------------------------------------------------------------------------
+// 只使用 DOORS 9.6 真机验证过的语法。注意：每个语句必须单独占一行。
+//   read / entire(m) / type(m) / level(o) / isDeleted(o) / identifier o
+//   modified(o)                                  -> 模块内已修改标记
+//   parent(o) + identifier(parent(o))            -> 层级
+//   o->"*" / o <- "*" + targetAbsNo/sourceAbsNo  -> 出链 / 入链
+//   views(m)                                     -> 视图清单
+//   major/minor/suffix/annotation/user/dateOf    -> 基线元数据
+//
+// 产物（与契约 DxlTsvParser 对应）
+//   __OUTPUT_DIR__/metadata.json   <- 最后写的完成信号
+//   __OUTPUT_DIR__/part_0.txt  （TSV：#section objects / links / views）
+// 约定：制表符 TAB / 换行的自由文本一律放在分区最后一列。
+// 用法：run.bat export_snapshot.dxl（模块路径见下方 __MODULE_PATH__）
+// ============================================================================
+
+pragma runLim, 0
+
+// ===== 模块路径：部署时由脚本注入（__MODULE_PATH__）=====
+string modulePath = "__MODULE_PATH__"
+// =======================================
+
+string outDir  = "__OUTPUT_DIR__"
+string batchId = "__BATCH_ID__"
+
+Stream out = write(outDir "/part_0.txt")
+if (null out) {
+    print "ERROR: cannot write part_0.txt\n"
+    halt
+}
+
+Module m = read(modulePath, false, false)
+if (null m) {
+    out << "#error" "\t" "cannot open module" "\n"
+    close(out)
+    Stream bad = write(outDir "/metadata.json")
+    if (null bad) {
+        halt
+    }
+    bad << "{\"batchId\": \"" batchId "\", \"recordCount\": 0, \"partCount\": 0}" "\n"
+    close(bad)
+    halt
+}
+
+Object o
+int n = 0
+for o in entire(m) do {
+    n++
+}
+
+out << "#module" "\t" modulePath "\n"
+out << "#type" "\t" type(m) "\n"
+out << "#count" "\t" n "\n"
+
+// ---- objects（heading / text 为自由文本，放最后）----
+out << "#section" "\t" "objects" "\n"
+out << "abs" "\t" "id" "\t" "level" "\t" "deleted" "\t" "modified" "\t" "createdOn" "\t" "createdBy" "\t" "parentAbs" "\t" "heading" "\t" "text" "\n"
+
+for o in entire(m) do {
+    out << o."Absolute Number" "\t"
+    out << identifier o "\t"
+    out << level(o) "\t"
+    out << isDeleted(o) "\t"
+    out << modified(o) "\t"
+    out << o."Created On" "\t"
+    out << o."Created By" "\t"
+    if (level(o) > 1) {
+        Object p = parent(o)
+        out << identifier(p)
+    }
+    out << "\t"
+    out << o."Object Heading" "\t"
+    out << o."Object Text" "\n"
+}
+
+// ---- links（出链 + 入链）----
+out << "#section" "\t" "links" "\n"
+out << "ownerAbs" "\t" "otherAbs" "\t" "direction" "\n"
+
+for o in entire(m) do {
+    Link l
+    for l in o->"*" do {
+        out << identifier o "\t" targetAbsNo(l) "\t" "OUT" "\n"
+    }
+    for l in o <- "*" do {
+        out << identifier o "\t" sourceAbsNo(l) "\t" "IN" "\n"
+    }
+}
+
+// ---- attributes（导出全部属性：动态属性名 + 动态取值）----
+// 关键：DXL 中不能直接 out << o.s，必须先把值赋给 string 变量再输出。
+// 注意：不要用属性名 attrName（DXL 保留字），否则取值失败且无提示。
+out << "#section" "\t" "attributes" "\n"
+out << "abs" "\t" "name" "\t" "value" "\n"
+
+string ak
+for o in entire(m) do {
+    for ak in o do {
+        string av = o.ak
+        out << identifier o "\t" ak "\t" av "\n"
+    }
+}
+
+// ---- baselines（模块的基线清单）----
+// 基线只能用函数式写法（major/minor/suffix/annotation/user/dateOf）；b.major / name(b) 均不可用。
+// annotation 是自由文本，放末列。
+out << "#section" "\t" "baselines" "\n"
+out << "major" "\t" "minor" "\t" "suffix" "\t" "user" "\t" "date" "\t" "annotation" "\n"
+
+Baseline bl
+for bl in m do {
+    out << major(bl) "\t"
+    out << minor(bl) "\t"
+    out << suffix(bl) "\t"
+    out << user(bl) "\t"
+    out << dateOf(bl) "\t"
+    out << annotation(bl) "\n"
+}
+
+// ---- views（视图清单）----
+out << "#section" "\t" "views" "\n"
+out << "name" "\n"
+
+string viewName
+for viewName in views(m) do {
+    out << viewName "\n"
+}
+
+close(out)
+
+// metadata.json 最后写：它充当“导出完成”的完成信号。
+// 为什么必须这样：run_dxl.ps1 据此判断脚本跑完，并据此关闭 DOORS 窗口。
+// 9.6 的 doors.exe 跑完 -b 脚本不会自己退出，窗口要等人点；信号文件是唯一可靠判据。
+Stream meta = write(outDir "/metadata.json")
+if (null meta) {
+    print "ERROR: cannot write metadata.json\n"
+    halt
+}
+meta << "{" "\n"
+meta << "  \"batchId\": \"" batchId "\"," "\n"
+meta << "  \"recordCount\": " n "," "\n"
+meta << "  \"partCount\": 1" "\n"
+meta << "}" "\n"
+close(meta)
+
+print "export_snapshot v7 done\n"

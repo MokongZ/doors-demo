@@ -1,0 +1,17 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p07_modified.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Object o
+for o in entire(m) do {
+    out << "obj" "\t" identifier o "\t" "modified=" modified(o) "\n"
+}
+close(out)
+print "p07_modified done\n"

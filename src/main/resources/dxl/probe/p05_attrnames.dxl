@@ -1,0 +1,29 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p05_attrnames.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+string s
+int i = 0
+for s in m do {
+    i++
+}
+out << "moduleAttrCount=" i "\n"
+Object o
+for o in entire(m) do {
+    i = 0
+    for s in o do {
+        out << "attr[" i "]=" s "\n"
+        i++
+    }
+    out << "objectAttrCount=" i "\n"
+    break
+}
+close(out)
+print "p05_attrnames done\n"

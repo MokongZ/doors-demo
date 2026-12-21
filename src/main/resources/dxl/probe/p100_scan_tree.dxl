@@ -1,0 +1,95 @@
+// ============================================================================
+// p100_scan_tree.dxl - database -> 项目 -> 文件夹(递归) -> 模块 全树扫描
+// ----------------------------------------------------------------------------
+// 目的：把模块导全，避免漏数据。本脚本递归展开整个 database，枚举所有层级的模块，
+//       并统计每个模块的对象数（“全库数据分布 + 哪些模块有数据”的完整清单）。
+//       list_modules.dxl 只看项目下一层，放在文件夹里的模块会被漏掉。
+// 产物：<probe目录>/p100_scan_tree.txt
+//   每行:  <完整路径> <TAB> <类型> <TAB> <对象数>
+//   类型:  PROJECT / FOLDER / FORMAL / LINK / 其它
+// 注意：read() 会打开模块，模块多时很慢，因此 pragma runLim 0 关闭 DXL 时限。
+// ============================================================================
+
+pragma runLim, 0
+
+Stream out = write("C:/eda/dxl/p100_scan_tree.txt")
+if (null out) {
+    print "ERROR: cannot write p100_scan_tree.txt\n"
+    halt
+}
+
+void emitModule(string path, string kind)
+{
+    Module m = read(path, false, false)
+    if (null m) {
+        out << path "\t" kind "\t" "read-failed" "\n"
+    } else {
+        Object o
+        int oc = 0
+        for o in entire(m) do {
+            oc++
+        }
+        int lc = 0
+        for o in entire(m) do {
+            Link l
+            for l in o->"*" do {
+                lc++
+            }
+        }
+        out << path "\t" kind "\t" oc "\t" "outLinks=" lc "\n"
+    }
+}
+
+void walkFolder(string path)
+{
+    Item it
+    for it in folder(path) do {
+        string t = type(it)
+        string fp = fullName(it)
+        if (t == "Folder") {
+            out << fp "\t" "FOLDER" "\t" "" "\n"
+            walkFolder(fp)
+        } else {
+            if (t == "Formal") {
+                emitModule(fp, "FORMAL")
+            } else {
+                if (t == "Link") {
+                    out << fp "\t" "LINK" "\t" "" "\n"
+                } else {
+                    out << fp "\t" t "\t" "" "\n"
+                }
+            }
+        }
+    }
+}
+
+out << "#database" "\t" getDatabaseName() "\n"
+
+Project p
+for p in database do {
+    string pp = fullName(p)
+    out << pp "\t" "PROJECT" "\t" "" "\n"
+
+    Item it
+    for it in p do {
+        string t = type(it)
+        string fp = fullName(it)
+        if (t == "Folder") {
+            out << fp "\t" "FOLDER" "\t" "" "\n"
+            walkFolder(fp)
+        } else {
+            if (t == "Formal") {
+                emitModule(fp, "FORMAL")
+            } else {
+                if (t == "Link") {
+                    out << fp "\t" "LINK" "\t" "" "\n"
+                } else {
+                    out << fp "\t" t "\t" "" "\n"
+                }
+            }
+        }
+    }
+}
+
+close(out)
+print "p100 done\n"

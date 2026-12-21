@@ -1,0 +1,20 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p03_if_else.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+int n = 1
+if (n >= 0) {
+    out << "then-branch" "\n"
+}
+else {
+    out << "else-branch" "\n"
+}
+close(out)
+print "p03_if_else done\n"

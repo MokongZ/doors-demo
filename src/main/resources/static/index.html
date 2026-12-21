@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>DOORS 工程数据查看</title>
+    <style>
+        :root {
+            --bg: #f5f6f8;
+            --card: #fff;
+            --line: #e3e6ea;
+            --text: #1f2328;
+            --muted: #6b7280;
+            --accent: #2563eb;
+            --danger: #dc2626;
+            --warn: #d97706;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: var(--card);
+            border-bottom: 1px solid var(--line);
+            padding: 12px 20px;
+        }
+
+        h1 { margin: 0 0 10px; font-size: 18px; }
+        h2 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+
+        .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+        select, input[type=text], input:not([type]) {
+            height: 32px;
+            padding: 0 8px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #fff;
+            font-size: 13px;
+            max-width: 320px;
+        }
+
+        button {
+            height: 32px;
+            padding: 0 12px;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            background: #fff;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+
+        .cards { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 20px; }
+        .card {
+            background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+            padding: 10px 14px; min-width: 120px;
+        }
+        .card .k { color: var(--muted); font-size: 12px; }
+        .card .v { font-size: 20px; font-weight: 600; margin-top: 2px; }
+
+        main { display: flex; gap: 12px; padding: 0 20px 24px; align-items: flex-start; }
+        .table-wrap { flex: 1 1 auto; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+        aside.detail {
+            flex: 0 0 420px; max-width: 42vw; background: var(--card); border: 1px solid var(--line);
+            border-radius: 8px; padding: 14px; max-height: calc(100vh - 160px); overflow: auto;
+        }
+
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+        th { background: #fafbfc; font-size: 12px; color: var(--muted); position: sticky; top: 0; }
+        tbody tr { cursor: pointer; }
+        tbody tr:hover { background: #f0f6ff; }
+        tbody tr.active { background: #e6f0ff; }
+        td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+
+        .badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 11px; border: 1px solid currentColor; }
+        .badge.del { color: var(--danger); }
+        .badge.mod { color: var(--warn); }
+
+        .pager { display: flex; gap: 10px; align-items: center; padding: 10px; justify-content: flex-end; color: var(--muted); }
+
+        .kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; margin-bottom: 10px; }
+        .kv .k { color: var(--muted); }
+        pre.text {
+            white-space: pre-wrap; word-break: break-word; background: #fafbfc; border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px; max-height: 240px; overflow: auto; margin: 0 0 10px;
+        }
+        .attrs { width: 100%; font-size: 13px; }
+        .attrs th, .attrs td { padding: 4px 6px; }
+        .muted { color: var(--muted); }
+        .card .v.ok { color: var(--ok, #15803d); }
+        .card .v.bad { color: var(--danger); }
+        .card .sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+        .empty { padding: 24px; text-align: center; color: var(--muted); }
+    </style>
+</head>
+<body>
+<header>
+    <h1>DOORS 工程数据查看</h1>
+    <div class="toolbar">
+        <select id="snapshotSel" title="快照"></select>
+        <select id="moduleSel" title="模块"><option value="">全部模块</option></select>
+        <input id="keyword" type="text" placeholder="搜索标题 / 标识（回车查询）"/>
+        <label><input type="checkbox" id="onlyDeleted"/> 仅软删</label>
+        <label><input type="checkbox" id="onlyModified"/> 仅已修改</label>
+        <button class="primary" id="searchBtn">查询</button>
+            <button id="acqBtn" title="手动触发一次采集：推任务给 DOORS 机器，它导出并回推后自动入库">触发采集</button>
+    </div>
+</header>
+
+<section class="cards" id="cards"></section>
+
+<main>
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th style="width:80px">绝对号</th>
+                <th style="width:56px">层级</th>
+                <th>标题</th>
+                <th style="width:200px">标识</th>
+                <th style="width:120px">标记</th>
+            </tr>
+            </thead>
+            <tbody id="objBody"></tbody>
+        </table>
+        <div class="pager">
+            <button id="prevBtn">上一页</button>
+            <span id="pageInfo"></span>
+            <button id="nextBtn">下一页</button>
+        </div>
+    </div>
+
+    <aside class="detail" id="detail">
+        <div class="empty">点击左侧对象查看详情</div>
+    </aside>
+</main>
+
+<script>
+    const state = {snapshotId: '', module: '', keyword: '', deleted: false, modified: false, offset: 0, limit: 50, total: 0, activeId: null, views: []};
+
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, options) {
+        const res = await fetch(path, options);
+        if (!res.ok) throw new Error(path + ' -> HTTP ' + res.status);
+        return res.json();
+    }
+
+    function fmtTime(epoch) {
+        if (!epoch || epoch <= 0) return '—';
+        return new Date(epoch * 1000).toLocaleString('zh-CN');
+    }
+
+    function esc(s) {
+        return (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    }
+
+    // ---------- 快照 ----------
+    async function loadSnapshots() {
+        const list = await api('/api/doors/snapshots?limit=50');
+        const sel = $('snapshotSel');
+        sel.innerHTML = '';
+        if (!list.length) {
+            sel.innerHTML = '<option value="">（暂无快照数据）</option>';
+            return null;
+        }
+        list.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.snapshotId;
+            opt.textContent = `${s.snapshotId} · ${s.objectCount} 对象 · ${s.createdAt ? new Date(s.createdAt).toLocaleString('zh-CN') : ''}`;
+            sel.appendChild(opt);
+        });
+        if (!state.snapshotId) state.snapshotId = list[0].snapshotId;
+        sel.value = state.snapshotId;
+        return list;
+    }
+
+    async function loadModules() {
+        const list = await api(`/api/doors/modules?snapshotId=${encodeURIComponent(state.snapshotId)}`);
+        // 视图是模块级元数据：取回来挂在模块名后面，也供详情区展示
+        state.views = await api(`/api/doors/views?snapshotId=${encodeURIComponent(state.snapshotId)}`)
+            .catch(() => []);
+        const viewCount = {};
+        state.views.forEach(v => { viewCount[v.modulePath] = (viewCount[v.modulePath] || 0) + 1; });
+
+        const sel = $('moduleSel');
+        sel.innerHTML = '<option value="">全部模块</option>';
+        list.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m;
+            opt.textContent = viewCount[m] ? `${m}  (视图 ${viewCount[m]})` : m;
+            sel.appendChild(opt);
+        });
+        sel.value = state.module;
+    }
+
+    /** 模块视图清单（只有视图名：DXL 取不到列定义，见 README「数据范围现状」） */
+    function viewNamesOf(modulePath) {
+        return (state.views || []).filter(v => v.modulePath === modulePath).map(v => v.viewName);
+    }
+
+    async function loadStats() {
+        const s = await api(`/api/doors/stats?snapshotId=${encodeURIComponent(state.snapshotId)}`);
+        const cards = [
+            ['对象数', s.objects], ['软删', s.deleted], ['已修改', s.modified],
+            ['出链', s.outLinks], ['入链', s.inLinks], ['模块', s.modules], ['视图', s.views]
+        ];
+        $('cards').innerHTML = cards.map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v ?? 0}</div></div>`).join('');
+    }
+
+    // ---------- 采集触发（与定时调度同一段后端逻辑） ----------
+    async function loadAcquisition() {
+        // 采集留痕回答的是"调度到底有没有在跑" —— 只写日志的话，无人值守时就没人知道了
+        let html = '<div class="card"><div class="k">最近采集</div><div class="v">—</div></div>';
+        try {
+            const list = await api('/api/acquisitions?limit=1');
+            const a = list && list[0];
+            if (a) {
+                const cls = a.outcome === 'DISPATCHED' ? 'ok' : (a.outcome === 'FAILED' ? 'bad' : '');
+                const when = a.requestedAt ? new Date(a.requestedAt).toLocaleString('zh-CN') : '';
+                html = `<div class="card" title="${esc(a.message || '')}">
+                    <div class="k">最近采集 (${esc(a.triggerType)})</div>
+                    <div class="v ${cls}" style="font-size:15px">${esc(a.outcome)}</div>
+                    <div class="sub">${esc(a.mode)} · ${esc(a.scopeKey)} · ${esc(when)}</div>
+                </div>`;
+            }
+        } catch (e) {
+            html = '<div class="card"><div class="k">最近采集</div><div class="v bad" style="font-size:14px">接口不可用</div></div>';
+        }
+        $('cards').insertAdjacentHTML('beforeend', html);
+    }
+
+    // ---------- 对象列表 ----------
+    async function loadObjects() {
+        const params = new URLSearchParams({
+            snapshotId: state.snapshotId,
+            offset: String(state.offset),
+            limit: String(state.limit)
+        });
+        if (state.module) params.set('module', state.module);
+        if (state.keyword) params.set('keyword', state.keyword);
+        if (state.deleted) params.set('deleted', 'true');
+        if (state.modified) params.set('modified', 'true');
+
+        const page = await api('/api/doors/objects?' + params.toString());
+        state.total = page.total;
+
+        const body = $('objBody');
+        if (!page.items.length) {
+            body.innerHTML = '<tr><td colspan="5" class="empty">无数据（先提交一次提取，或调整筛选条件）</td></tr>';
+        } else {
+            body.innerHTML = page.items.map(o => `
+                <tr data-id="${o.id}" class="${state.activeId === o.id ? 'active' : ''}">
+                    <td class="num">${o.absoluteNumber}</td>
+                    <td class="num">${o.level}</td>
+                    <td>${esc(o.heading) || '<span class="muted">（无标题）</span>'}</td>
+                    <td class="muted">${esc(o.externalId)}</td>
+                    <td>
+                        ${o.deleted ? '<span class="badge del">软删</span> ' : ''}
+                        ${o.modified ? '<span class="badge mod">已修改</span>' : ''}
+                        ${!o.parentInScope ? '<span class="badge muted">父在范围外</span>' : ''}
+                    </td>
+                </tr>`).join('');
+            body.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => loadDetail(Number(tr.dataset.id)));
+        }
+
+        const from = state.total === 0 ? 0 : state.offset + 1;
+        const to = Math.min(state.offset + state.limit, state.total);
+        $('pageInfo').textContent = `${from}-${to} / ${state.total}`;
+        $('prevBtn').disabled = state.offset <= 0;
+        $('nextBtn').disabled = to >= state.total;
+    }
+
+    // ---------- 详情 ----------
+    async function loadDetail(id) {
+        state.activeId = id;
+        document.querySelectorAll('#objBody tr').forEach(tr => tr.classList.toggle('active', Number(tr.dataset.id) === id));
+        const d = await api(`/api/doors/objects/${id}`);
+        const attrs = Object.entries(d.attributes || {});
+        $('detail').innerHTML = `
+            <h2>对象详情</h2>
+            <div class="kv">
+                <div class="k">绝对号</div><div>${d.absoluteNumber}</div>
+                <div class="k">标识</div><div class="muted">${esc(d.externalId)}</div>
+                <div class="k">标题</div><div>${esc(d.heading) || '<span class="muted">（无标题）</span>'}</div>
+                <div class="k">层级 / 父</div><div>${d.level} · <span class="muted">${esc(d.parentExternalId) || '—'}${d.parentInScope ? '' : '（父在范围外）'}</span></div>
+                <div class="k">模块</div><div class="muted">${esc(d.modulePath)}${d.viewName ? ' # ' + esc(d.viewName) : ''}</div>
+                ${(() => {
+                    const vs = viewNamesOf(d.modulePath);
+                    return vs.length
+                        ? `<div class="k" style="margin-top:8px">模块视图（${vs.length}）</div>` +
+                          `<div class="muted">${vs.map(esc).join('、')}</div>`
+                        : '';
+                })()}
+                <div class="k">创建 / 修改</div><div class="muted">${fmtTime(d.createdOn)} / ${fmtTime(d.lastModifiedOn)}</div>
+                <div class="k">快照</div><div class="muted">${esc(d.snapshotId)}</div>
+            </div>
+            <h2>正文</h2>
+            <pre class="text">${esc(d.text) || '—'}</pre>
+            <h2>自定义属性（${attrs.length}）</h2>
+            ${attrs.length ? `<table class="attrs">${attrs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : '<div class="muted">无</div>'}
+            <h2 style="margin-top:12px">出链（${d.outLinks.length}）</h2>
+            ${d.outLinks.length ? linkTable(d.outLinks) : '<div class="muted">无</div>'}
+            <h2 style="margin-top:12px">入链（${d.inLinks.length}）</h2>
+            ${d.inLinks.length ? linkTable(d.inLinks) : '<div class="muted">无</div>'}
+        `;
+    }
+
+    function linkTable(links) {
+        return `<table class="attrs">
+            <tr><th>类型</th><th>对端模块</th><th>绝对号</th><th>版本</th></tr>
+            ${links.map(l => `<tr>
+                <td>${esc(l.relationType) || '<span class="muted">—</span>'}</td>
+                <td class="muted">${esc(l.otherModule)}</td>
+                <td class="num">${l.otherAbsNo ?? '—'}</td>
+                <td class="muted">${esc(l.otherVersion) || '—'}</td>
+            </tr>`).join('')}
+        </table>`;
+    }
+
+    // ---------- 事件 ----------
+    async function reloadAll() {
+        const list = await loadSnapshots();
+        if (!list) {
+            $('cards').innerHTML = '';
+            $('objBody').innerHTML = '<tr><td colspan="5" class="empty">数据库中还没有快照数据</td></tr>';
+            $('detail').innerHTML = '<div class="empty">点击左侧对象查看详情</div>';
+            await loadAcquisition();
+            return;
+        }
+        await loadModules();
+        await loadStats();
+        await loadAcquisition();
+        await loadObjects();
+    }
+
+    $('acqBtn').onclick = async () => {
+        const btn = $('acqBtn');
+        btn.disabled = true; btn.textContent = '触发中…';
+        try {
+            const r = await api('/api/acquisitions', {method: 'POST'});
+            const detail = r.runId != null
+                ? `已提交提取 run ${r.runId}`
+                : (r.outcome === 'DISPATCHED' ? '任务已投给 DOORS 机器，它导出并回推后会自动入库'
+                                              : (r.message || r.outcome));
+            alert(`采集结果：${r.outcome}\n触发方式：${r.triggerType} / ${r.mode}\n范围：${r.scopeKey}\n${detail}`);
+        } catch (e) {
+            alert('触发失败：' + e.message);
+        } finally {
+            btn.disabled = false; btn.textContent = '触发采集';
+            await reloadAll();
+        }
+    };
+
+    $('snapshotSel').onchange = async (e) => {
+        state.snapshotId = e.target.value;
+        state.offset = 0; state.activeId = null;
+        state.module = ''; state.keyword = '';
+        $('keyword').value = ''; $('onlyDeleted').checked = false; $('onlyModified').checked = false;
+        state.deleted = false; state.modified = false;
+        await loadModules(); await loadStats(); await loadObjects();
+        $('detail').innerHTML = '<div class="empty">点击左侧对象查看详情</div>';
+    };
+    $('moduleSel').onchange = (e) => { state.module = e.target.value; state.offset = 0; loadObjects(); };
+    $('searchBtn').onclick = () => {
+        state.keyword = $('keyword').value.trim();
+        state.deleted = $('onlyDeleted').checked;
+        state.modified = $('onlyModified').checked;
+        state.offset = 0;
+        loadObjects();
+    };
+    $('keyword').onkeydown = (e) => { if (e.key === 'Enter') $('searchBtn').click(); };
+    $('prevBtn').onclick = () => { state.offset = Math.max(0, state.offset - state.limit); loadObjects(); };
+    $('nextBtn').onclick = () => { state.offset += state.limit; loadObjects(); };
+
+    reloadAll().catch(err => {
+        $('objBody').innerHTML = `<tr><td colspan="5" class="empty">加载失败：${esc(err.message)}</td></tr>`;
+    });
+</script>
+</body>
+</html>

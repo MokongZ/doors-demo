@@ -1,0 +1,166 @@
+// ============================================================================
+// export_scope.dxl (v8) - 整库导出模板，由 gen_export_scope.ps1 注入模块清单
+// ----------------------------------------------------------------------------
+// 契约：每模块一个 part，且自带 #module 头；metadata.json 最后写 = 完成信号。
+//   __OUTPUT_DIR__/part_0.txt .. part_{N-1}.txt
+//   __OUTPUT_DIR__/metadata.json  {batchId, scope, recordCount, partCount, failedCount}
+//   __OUTPUT_DIR__/scope_result.txt  各模块结果（OK/EMPTY/FAIL，供人工排查）
+//
+// 为什么每个模块都重写一个 part（哪怕 0 对象/读取失败）：
+//   LocalSnapshotStore 按 part_0..part_{partCount-1} 连续编号读取，缺号即报错。
+//   所以生成脚本必须能在固定位置插入占位 part，编号不能断。
+//
+// 只使用 DOORS 9.6 真机验证过的语法；每个语句单独占一行。
+//   read / entire(m) / type(m) / level(o) / isDeleted(o) / identifier o / modified(o)
+//   parent(o) + identifier(parent(o)) / o->"*" / o <- "*" / targetAbsNo / sourceAbsNo
+//   views(m) / major/minor/suffix/annotation/user/dateOf
+//   用户函数 + 自调用（递归）已由 probe/p99 验证
+// 约定：制表符 TAB / 换行的自由文本一律放在分区最后一列（自由文本可能含 TAB/换行）。
+// ============================================================================
+
+pragma runLim, 0
+
+string outDir    = "__OUTPUT_DIR__"
+string batchId   = "__BATCH_ID__"
+string scopeName = "__SCOPE_NAME__"
+
+int totalObjects = 0
+int partsWritten = 0
+int failedParts  = 0
+
+Stream idx = write(outDir "/scope_result.txt")
+if (null idx) {
+    print "ERROR: cannot write scope_result.txt\n"
+    halt
+}
+
+// 逐个导出模块 -> 一个 part；无论成功与否都写文件，保证 part 编号连续
+void exportModule(string modulePath, string partFile)
+{
+    Module m = read(modulePath, false, false)
+    Stream out = write(outDir "/" partFile)
+    if (null out) {
+        idx << "FAIL" "\t" partFile "\t" modulePath "\t" "cannot-write" "\n"
+        failedParts++
+    } else {
+        Object o
+        int n = 0
+        for o in entire(m) do {
+            n++
+        }
+        if (null m) {
+            out << "#module" "\t" modulePath "\n"
+            out << "#type" "\t" "unreadable" "\n"
+            out << "#count" "\t" 0 "\n"
+            out << "#section" "\t" "objects" "\n"
+            out << "abs" "\t" "id" "\t" "level" "\t" "deleted" "\t" "modified" "\t" "createdOn" "\t" "createdBy" "\t" "parentAbs" "\t" "heading" "\t" "text" "\n"
+            out << "#section" "\t" "links" "\n"
+            out << "ownerAbs" "\t" "otherAbs" "\t" "direction" "\n"
+            out << "#section" "\t" "attributes" "\n"
+            out << "abs" "\t" "name" "\t" "value" "\n"
+            out << "#section" "\t" "baselines" "\n"
+            out << "major" "\t" "minor" "\t" "suffix" "\t" "user" "\t" "date" "\t" "annotation" "\n"
+            out << "#section" "\t" "views" "\n"
+            out << "name" "\n"
+            close(out)
+            idx << "FAIL" "\t" partFile "\t" modulePath "\t" "read-failed" "\n"
+            failedParts++
+            partsWritten++
+        } else {
+            out << "#module" "\t" modulePath "\n"
+            out << "#type" "\t" type(m) "\n"
+            out << "#count" "\t" n "\n"
+
+            out << "#section" "\t" "objects" "\n"
+            out << "abs" "\t" "id" "\t" "level" "\t" "deleted" "\t" "modified" "\t" "createdOn" "\t" "createdBy" "\t" "parentAbs" "\t" "heading" "\t" "text" "\n"
+            for o in entire(m) do {
+                out << o."Absolute Number" "\t"
+                out << identifier o "\t"
+                out << level(o) "\t"
+                out << isDeleted(o) "\t"
+                out << modified(o) "\t"
+                out << o."Created On" "\t"
+                out << o."Created By" "\t"
+                if (level(o) > 1) {
+                    Object p = parent(o)
+                    out << identifier(p)
+                }
+                out << "\t"
+                out << o."Object Heading" "\t"
+                out << o."Object Text" "\n"
+            }
+
+            out << "#section" "\t" "links" "\n"
+            out << "ownerAbs" "\t" "otherAbs" "\t" "direction" "\n"
+            for o in entire(m) do {
+                Link l
+                for l in o->"*" do {
+                    out << identifier o "\t" targetAbsNo(l) "\t" "OUT" "\n"
+                }
+                for l in o <- "*" do {
+                    out << identifier o "\t" sourceAbsNo(l) "\t" "IN" "\n"
+                }
+            }
+
+            out << "#section" "\t" "attributes" "\n"
+            out << "abs" "\t" "name" "\t" "value" "\n"
+            string ak
+            for o in entire(m) do {
+                for ak in o do {
+                    string av = o.ak
+                    out << identifier o "\t" ak "\t" av "\n"
+                }
+            }
+
+            out << "#section" "\t" "baselines" "\n"
+            out << "major" "\t" "minor" "\t" "suffix" "\t" "user" "\t" "date" "\t" "annotation" "\n"
+            Baseline bl
+            for bl in m do {
+                out << major(bl) "\t"
+                out << minor(bl) "\t"
+                out << suffix(bl) "\t"
+                out << user(bl) "\t"
+                out << dateOf(bl) "\t"
+                out << annotation(bl) "\n"
+            }
+
+            out << "#section" "\t" "views" "\n"
+            out << "name" "\n"
+            string viewName
+            for viewName in views(m) do {
+                out << viewName "\n"
+            }
+
+            close(out)
+            if (n == 0) {
+                idx << "EMPTY" "\t" partFile "\t" modulePath "\t" 0 "\n"
+            } else {
+                idx << "OK" "\t" partFile "\t" modulePath "\t" n "\n"
+            }
+            totalObjects = totalObjects + n
+            partsWritten++
+        }
+    }
+}
+
+// __MODULE_CALLS__
+
+close(idx)
+
+// metadata.json 最后写：它充当“导出完成”的完成信号
+Stream meta = write(outDir "/metadata.json")
+if (null meta) {
+    print "ERROR: cannot write metadata.json\n"
+    halt
+}
+meta << "{" "\n"
+meta << "  \"batchId\": \"" batchId "\"," "\n"
+meta << "  \"scope\": \"" scopeName "\"," "\n"
+meta << "  \"module\": \"" scopeName "\"," "\n"
+meta << "  \"recordCount\": " totalObjects "," "\n"
+meta << "  \"partCount\": " partsWritten "," "\n"
+meta << "  \"failedCount\": " failedParts "\n"
+meta << "}" "\n"
+close(meta)
+
+print "export_scope done\n"

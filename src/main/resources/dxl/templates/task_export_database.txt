@@ -1,0 +1,43 @@
+echo ===TASK_STARTED===
+cd /d "__OUTPUT_DIR__"
+
+echo ###SCRIPT_SYNC###
+curl -fsS -o sync_scripts.ps1 __EDA_BASE_URL__/dxl/sync_scripts.ps1
+if errorlevel 1 ( echo SCRIPT_DL_FAIL sync_scripts.ps1 & echo ###ABORT_SCRIPT_SYNC_FAILED### & goto :end )
+powershell -NoProfile -ExecutionPolicy Bypass -File .\sync_scripts.ps1
+if errorlevel 1 ( echo ###ABORT_SCRIPT_SYNC_FAILED### & goto :end )
+
+echo ###FAILED_MARKERS_BEFORE###
+dir /b *.FAILED.txt 2>nul
+del /q scope_list.txt scope_result.txt part_*.txt metadata.json export_generated.dxl *.FAILED.txt 2>nul
+rmdir /s /q snapshot_db 2>nul
+if exist snapshot_db.zip del /q snapshot_db.zip
+
+echo ###STEP1_ENUMERATE###
+call run.bat enumerate_scope.dxl nopause scope_list.txt > enum_log.txt 2>&1
+if not exist scope_list.txt ( echo ENUMERATE_FAILED & powershell -NoProfile -Command "Get-Content .\enum_log.txt -Encoding Default -Tail 15" & goto :end )
+
+echo ###STEP2_GENERATE###
+powershell -NoProfile -ExecutionPolicy Bypass -File .\gen_export_scope.ps1
+
+echo ###STEP3_EXPORT###
+call run.bat export_generated.dxl nopause > exp_log.txt 2>&1
+if not exist metadata.json ( echo EXPORT_FAILED & powershell -NoProfile -Command "Get-Content .\exp_log.txt -Encoding Default -Tail 15" & goto :end )
+
+echo ###RUNLOG_TAIL###
+powershell -NoProfile -Command "Get-Content .\exp_log.txt -Encoding Default | Select-String 'RUN' | Select-Object -Last 8 | ForEach-Object { $_.Line }"
+echo ###META###
+type metadata.json
+echo ###MODULE_FAILURES###
+powershell -NoProfile -Command "if (Test-Path .\scope_result.txt) { Select-String -Path .\scope_result.txt -Pattern 'FAIL' | ForEach-Object { $_.Line } }"
+
+echo ###PACKAGE_AND_PUSH###
+md snapshot_db 2>nul
+copy /y metadata.json snapshot_db\ >nul
+copy /y part_*.txt snapshot_db\ >nul
+powershell -NoProfile -Command "Compress-Archive -Path .\snapshot_db -DestinationPath .\snapshot_db.zip -Force"
+curl -sS -X POST -F "file=@snapshot_db.zip" __EDA_BASE_URL__/api/drop
+echo
+
+:end
+echo ===END===

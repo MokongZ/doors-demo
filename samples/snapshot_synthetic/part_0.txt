@@ -1,0 +1,22 @@
+#module	/synthetic/module
+#type	Formal
+#count	3
+#section	objects
+abs	id	level	deleted	modified	createdOn	createdBy	parentAbs	heading	text
+1	1	1	false	false	1 January 2026	Administrator		根对象	
+2	2	2	false	false	1 January 2026	Administrator	1	子对象甲	正文
+3	3	2	true	true	1 January 2026	Administrator	1	子对象乙	正文	带制表符的第二段
+#section	attributes
+abs	name	value
+2	Priority	High
+2	Object Text	正文
+#section	links
+ownerAbs	otherAbs	direction
+2	3	OUT
+3	2	IN
+#section	baselines
+major	minor	suffix	user	date	annotation
+0	1		Administrator	1 January 2026	合成快照样例
+#section	views
+name
+Synthetic view

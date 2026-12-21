@@ -1,0 +1,33 @@
+pragma runLim, 0
+// 注：本探针的中文注释在早期一次编辑器误保存中丢失（不可恢复），代码部分完好。
+Stream out = write("C:/eda/dxl/p97_scan_m2.txt")
+if (null out) {
+    halt
+}
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Object o
+int oc = 0
+for o in entire(m) do {
+    oc++
+}
+int lc = 0
+for o in entire(m) do {
+    Link l
+    for l in o->"*" do {
+        lc++
+    }
+}
+int ic = 0
+for o in entire(m) do {
+    Link l
+    for l in o <- "*" do {
+        ic++
+    }
+}
+out << "objects=" oc "\t" "outLinks=" lc "\t" "inLinks=" ic "\n"
+close(out)
+print "p97_scan_m2 done\n"

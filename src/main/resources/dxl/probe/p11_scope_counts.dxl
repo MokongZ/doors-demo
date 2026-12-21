@@ -1,0 +1,27 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p11_scope_counts.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Object o
+int a = 0
+int b = 0
+int c = 0
+for o in m do {
+    a++
+}
+for o in entire(m) do {
+    b++
+}
+for o in all(m) do {
+    c++
+}
+out << "m=" a "\t" "entire=" b "\t" "all=" c "\n"
+close(out)
+print "p11_scope_counts done\n"

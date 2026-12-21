@@ -1,0 +1,34 @@
+#module	/testCases/module
+#type	Formal
+#count	2
+#section	objects
+abs	id	level	deleted	modified	createdOn	createdBy	parentAbs	heading	text
+1	1	1	false	true	10 September 2026	Administrator		你好	
+2	2	1	false	true	11 September 2026	Administrator		这是一个需求	
+#section	links
+ownerAbs	otherAbs	direction
+#section	attributes
+abs	name	value
+1	Absolute Number	1
+1	Created By	Administrator
+1	Created On	10 September 2026
+1	Created Thru	Manual Input
+1	Last Modified By	Administrator
+1	Last Modified On	11 September 2026
+1	Object Heading	你好
+1	Object Short Text	
+1	Object Text	
+2	Absolute Number	2
+2	Created By	Administrator
+2	Created On	11 September 2026
+2	Created Thru	Manual Input
+2	Last Modified By	Administrator
+2	Last Modified On	11 September 2026
+2	Object Heading	这是一个需求
+2	Object Short Text	
+2	Object Text	
+#section	baselines
+major	minor	suffix	user	date	annotation
+0	1		Administrator	10 September 2026	11111111
+#section	views
+name

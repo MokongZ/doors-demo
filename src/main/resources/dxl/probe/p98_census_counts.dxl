@@ -1,0 +1,47 @@
+// ============================================================================
+// p98_census_counts.dxl - 全库模块对象数普查
+// ----------------------------------------------------------------------------
+// 用途：一次遍历 database 下所有项目的所有模块，统计对象数与出入链数。
+//       回答“数据到底分布在哪些模块里”—— p97_scan_* 是针对具体模块硬编码的，覆盖不全。
+// 产物：<probe目录>/census_counts.txt   每行  <模块完整路径> <TAB> <对象数> <TAB> outLinks=N
+// 注意：read() 会打开模块，模块多时很慢 —— 用 pragma runLim 0 关掉 DXL 时限。
+// ============================================================================
+
+pragma runLim, 0
+
+Stream out = write("C:/eda/dxl/census_counts.txt")
+if (null out) {
+    print "ERROR: cannot write census_counts.txt\n"
+    halt
+}
+
+out << "#database" "\t" getDatabaseName() "\n"
+
+Project p
+for p in database do {
+    string modName
+    for modName in p do {
+        string path = fullName(p) "/" modName
+        Module m = read(path, false, false)
+        if (null m) {
+            out << path "\t" "read-failed" "\n"
+        } else {
+            Object o
+            int oc = 0
+            for o in entire(m) do {
+                oc++
+            }
+            int lc = 0
+            for o in entire(m) do {
+                Link l
+                for l in o->"*" do {
+                    lc++
+                }
+            }
+            out << path "\t" oc "\t" "outLinks=" lc "\n"
+        }
+    }
+}
+
+close(out)
+print "p98 census done\n"

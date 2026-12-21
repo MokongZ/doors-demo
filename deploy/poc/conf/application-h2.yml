@@ -1,0 +1,24 @@
+# ============================================================================
+#  conf\application-h2.yml - 零安装备选：用内嵌 H2 文件库
+#  ---------------------------------------------------------------------------
+#  什么时候用它：现场 PG 连不上（pg_hba 没放行 / 没有 DBA 权限 / 不想在这上面
+#  花时间），先用内嵌库把【DOORS 导出 → 落库 → 五类数据】这条链路验通。
+#
+#  它【不需要】在那台机器上安装任何东西：H2 是一个 Java 库，已经打进
+#  app\eda.jar（BOOT-INF/lib/h2-*.jar），跟装数据库是两回事。
+#
+#  怎么用 —— 启动脚本后面加一个 h2 参数即可，不用改任何文件：
+#      windows\1-start.bat h2        （Linux/macOS：./linux/start.sh h2）
+#
+#  注意：这是【覆盖率覆盖】文件（spring.config.additional-location），
+#  只写要覆盖的项，其它仍取 jar 内置默认值。
+#
+#  数据落在 <包目录>\work\db\ 下；删掉该目录即彻底重置。
+#  之后 PG 通了，去掉 h2 参数就切回 PostgreSQL（快照按内容寻址，重导不会产生脏数据）。
+# ============================================================================
+spring:
+  datasource:
+    url: jdbc:h2:file:./work/db/doors;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""

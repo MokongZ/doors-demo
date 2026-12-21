@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  以 launchd LaunchAgent 方式常驻运行 eda（macOS）。
+
+  安装：cp deploy/macos/com.eda.service.plist ~/Library/LaunchAgents/
+        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.eda.service.plist
+  停止：launchctl bootout gui/$(id -u)/com.eda.service
+  重启：launchctl kickstart -k gui/$(id -u)/com.eda.service
+
+  ⚠️ 下面两行路径是本机绝对路径，换机器/换目录要改：
+       jar 路径、--eda.dxl.dir
+
+  ⚠️ RunAtLoad + KeepAlive 一起用 = 「开机自启 + 退出就拉起」。
+     这带来一个反直觉的后果：**在活动监视器里"退出"是无效操作** ——
+     launchd 会立刻把进程再拉起来（真机上去手杀过 4 次，日志里留了 4 次启动记录）。
+     要真正停掉必须 `launchctl bootout`（卸载），不是 kill。
+     KeepAlive 的存在是为了无人值守：进程意外挂掉要能自己回来。
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.eda.service</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/java</string>
+        <string>-jar</string>
+        <string>/Users/jojo/Desktop/code/project/airEdge/eda/target/eda-0.1.0-SNAPSHOT.jar</string>
+        <string>--eda.network.keep-socks-proxy=false</string>
+        <string>--eda.dxl.dir=/Users/jojo/Desktop/code/project/airEdge/eda/work/dxl</string>
+        <!-- 无人值守：每 30 分钟自动采集一次（跨机形态=推任务给 DOORS 机器）。
+             关掉：删掉下面两行，或把 enabled 改成 false；也可改 fixed-delay（支持 30m/1h 等写法） -->
+        <string>--eda.schedule.enabled=true</string>
+        <string>--eda.schedule.fixed-delay=30m</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/jojo/Desktop/code/project/airEdge/eda</string>
+    <key>StandardOutPath</key>
+    <string>/tmp/eda-service.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/eda-service.log</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>

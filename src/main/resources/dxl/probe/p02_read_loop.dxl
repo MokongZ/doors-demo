@@ -1,0 +1,20 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p02_read_loop.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+Object o
+int n = 0
+for o in entire(m) do {
+    n++
+    out << "obj" "\t" identifier o "\t" level(o) "\n"
+}
+out << "count=" n "\n"
+close(out)
+print "p02_read_loop done\n"

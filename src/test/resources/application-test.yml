@@ -1,0 +1,46 @@
+# 测试 profile：完全自包含
+#   - H2 的 PostgreSQL 兼容模式（内存库），不依赖外部 PostgreSQL / Docker
+#   - 仍然执行【生产同一份】 db/schema.sql，保证表结构与线上一致
+# 可用环境变量切到真实 PG 做高保真校验：
+#   EDA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/eda_test
+spring:
+  datasource:
+    url: ${EDA_TEST_DB_URL:jdbc:h2:mem:eda;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}
+    driver-class-name: ${EDA_TEST_DB_DRIVER:org.h2.Driver}
+    username: ${EDA_TEST_DB_USER:sa}
+    password: ${EDA_TEST_DB_PASSWORD:}
+    # 每个 Spring 测试上下文各建一个连接池，而上下文是【缓存】的（默认最多 32 个同时存活）。
+    # 默认池大小 10 → 十几个上下文就能把 PostgreSQL 的 max_connections(默认 100) 打满，
+    # 表现为 "FATAL: sorry, too many clients already"，且**只在跑全量时出现**（单类跑没事），
+    # 极易被误判成产品问题。测试串行执行，2 个连接足够。
+    hikari:
+      maximum-pool-size: 2
+      minimum-idle: 0
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema.sql
+      continue-on-error: false
+
+eda:
+  # 测试默认不注册 DOORS Connector（本机无 DOORS 也能跑）
+  doors:
+    enabled: false
+  # 测试默认关掉「投递后自动提取」：多数用例是「投递 + 自己指定参数触发」的成对流程，
+  # 自动触发会多造一个 run，还可能被乐观锁拒掉，导致用例相互干扰。
+  # 专门验证该功能的用例在自己的 @TestPropertySource 里显式打开。
+  drop:
+    auto-extract: false
+  # 调度默认关：否则后台线程会在用例运行期间触发采集，制造不可预期的并发
+  # （专测调度的用例在自己的 @TestPropertySource 里打开）
+  schedule:
+    enabled: false
+    # 任务脚本取自下面提取出来的副本（它是 jar 内资源的落地版本，不再是源码目录 dxl/）
+    task-file: ${java.io.tmpdir}/eda-test/dxl/task_export_database.txt
+  # DXL 脚本提取目录（DxlScriptInstaller）。指到临时目录而不是默认的 ${user.dir}/work/dxl，
+  # 避免测试往仓库里写文件。
+  dxl:
+    dir: ${java.io.tmpdir}/eda-test/dxl
+  snapshot:
+    storeDir: ${java.io.tmpdir}/eda-test/snapshots
+    dropDir: ${java.io.tmpdir}/eda-test/drop

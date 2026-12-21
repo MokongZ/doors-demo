@@ -1,0 +1,14 @@
+pragma runLim, 0
+// 注：本探针的中文注释在早期一次编辑器误保存中丢失（不可恢复），代码部分完好。
+Stream out = write("C:/eda/dxl/p93_view_fn.txt")
+if (null out) {
+    halt
+}
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+out << "view-obtained" "\n"
+close(out)
+print "p93_view_fn done\n"

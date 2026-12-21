@@ -1,0 +1,20 @@
+pragma runLim, 0
+Stream out = write("C:/eda/dxl/p10_views.txt")
+if (null out) {
+    halt
+}
+Module m = read("/testCases/module", false, false)
+if (null m) {
+    out << "read-failed" "\n"
+    close(out)
+    halt
+}
+string vn
+int n = 0
+for vn in views(m) do {
+    n++
+    out << "VIEW" "\t" vn "\n"
+}
+out << "viewCount=" n "\n"
+close(out)
+print "p10_views done\n"

@@ -1,0 +1,51 @@
+// ============================================================================
+// list_modules.dxl —— 列出数据库 / 项目 / 模块，并写出到文件
+// ----------------------------------------------------------------------------
+// 用途：查出 eda_smoke.dxl / export_view.dxl 需要的 modulePath（形如 /项目/文件夹/模块）。
+// 用法："<DOORS安装路径>/bin/doors.exe" -u <用户> -P <密码> -b <本包dxl目录>/list_modules.dxl
+// 产物：__OUTPUT_DIR__/list_modules.txt（Windows 下 doors.exe 的 print 不会回写控制台）
+//
+// 依据：DXL Reference 9.6。
+//   getDatabaseName()        —— 6240  注意：fullName() 不作用于 database，签名只收 Item/Folder/Project/Module
+//   for project in database  —— 8377  遍历项目
+//   for all modules in project —— 8611 遍历项目中的模块（对未打开的库，可能只到项目层）
+//   for item in folder       —— 8172  遍历文件夹；递归须由脚本自己做一层，才能展开“项目/文件夹/模块”结构
+// ============================================================================
+
+pragma runLim, 0
+
+string outPath = "__OUTPUT_DIR__/list_modules.txt"
+
+Stream out = write(outPath)
+if (null out) {
+    print "ERROR: cannot write " outPath "\n"
+    halt
+}
+
+out << "database=" getDatabaseName() "\n"
+
+Project p
+for p in database do {
+    out << "[Project] " fullName(p) "\n"
+
+// —— 项目层模块（未放在文件夹里的）
+    string modName
+    for modName in p do {
+        out << "  [Module] " fullName(p) "/" modName "\n"
+    }
+
+// —— 项目下的文件夹，递归展开（项目/文件夹/模块 结构）
+    Item i
+    for i in p do {
+        out << "  [" type(i) "] " fullName(i) "\n"
+        if (type(i) == "Folder") {
+            Item sub
+            for sub in folder(fullName(i)) do {
+                out << "    [" type(sub) "] " fullName(sub) "\n"
+            }
+        }
+    }
+}
+
+close(out)
+print "OK: wrote " outPath "\n"
